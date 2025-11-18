@@ -6,13 +6,13 @@ struct Foo {
     pub buz: i32,
     pub biz: Option<String>,
     pub bar: Bar,
-    pub bop: u64
+    pub bop: u64,
 }
 
 #[derive(Deserialize, Serialize, Default)]
 struct Bar {
     pub buf: i32,
-    pub bif: String
+    pub bif: String,
 }
 
 #[derive(DeserializeOrdered)]
@@ -27,11 +27,11 @@ struct SlimFoo {
 #[derive(DeserializeOrdered)]
 struct SlimBar {
     #[order(1)]
-    pub bif: String
+    pub bif: String,
 }
 
 #[test]
-fn deserialize_json(){
+fn deserialize_unnamed_json() {
     let foo_str = r#"[1, null, [100, "100"]]"#;
     let slim_foo = serde_json::from_str::<SlimFoo>(&foo_str).unwrap();
 
@@ -40,12 +40,37 @@ fn deserialize_json(){
 }
 
 #[test]
-fn deserialize_messagepack(){
+fn deserialize_named_json() {
+    let foo_str =
+        r#"{"buz":42,"biz":"helloworld","bar":{"buf":7,"bif":"example"},"bop":123456789}"#;
+    let slim_foo = serde_json::from_str::<SlimFoo>(&foo_str).unwrap();
+
+    let biz = slim_foo.biz.expect("Fiz should be present");
+    assert_eq!(biz, "helloworld");
+    assert_eq!(slim_foo.bar.bif, "example");
+}
+
+#[test]
+fn deserialize_unnamed_messagepack() {
     let mut foo = Foo::default();
     foo.biz = Some("biz".to_string());
     foo.bar.bif = "99".into();
 
     let foo_bytes = rmp_serde::to_vec(&foo).unwrap();
+
+    let slim_foo = rmp_serde::from_slice::<SlimFoo>(&foo_bytes).unwrap();
+
+    assert_eq!(slim_foo.biz.unwrap(), "biz");
+    assert_eq!(slim_foo.bar.bif, "99");
+}
+
+#[test]
+fn deserialize_named_messagepack() {
+    let mut foo = Foo::default();
+    foo.biz = Some("biz".to_string());
+    foo.bar.bif = "99".into();
+
+    let foo_bytes = rmp_serde::to_vec_named(&foo).unwrap();
 
     let slim_foo = rmp_serde::from_slice::<SlimFoo>(&foo_bytes).unwrap();
 

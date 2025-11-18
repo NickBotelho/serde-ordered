@@ -79,8 +79,10 @@ pub fn derive_order(input: TokenStream) -> TokenStream {
             where
                 D: serde::Deserializer<'de>,
             {
-                use serde::de::{SeqAccess, Visitor};
+                use serde::de::{IgnoredAny, MapAccess, SeqAccess, Visitor};
                 use std::fmt;
+
+                const FIELDS: &'static [&'static str] = &[#(stringify!(#field_names)),*];
 
                 struct OrderedVisitor;
 
@@ -88,7 +90,7 @@ pub fn derive_order(input: TokenStream) -> TokenStream {
                     type Value = #name;
 
                     fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
-                        formatter.write_str("a sequence with ordered fields")
+                        formatter.write_str("a struct represented as a sequence or map with ordered fields")
                     }
 
                     fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
@@ -107,7 +109,6 @@ pub fn derive_order(input: TokenStream) -> TokenStream {
                             let element = element.unwrap();
                             match index {
                                 #(
-                                    // #orders => #field_names = element.deserialize_into::<#field_types>().unwrap(),
                                     #orders => {
                                         let result = match element.deserialize_into::<#field_types>() {
                                             Ok(result) => result,
@@ -135,9 +136,51 @@ pub fn derive_order(input: TokenStream) -> TokenStream {
                             #(#field_names),*
                         })
                     }
+
+                    fn visit_map<A>(self, mut map: A) -> Result<Self::Value, A::Error>
+                    where
+                        A: MapAccess<'de>,
+                    {
+                        #(
+                            let mut #field_names: Option<#field_types> = None;
+                        )*
+
+                        while let Some(key) = map.next_key::<String>()? {
+                            match key.as_str() {
+                                #(
+                                    stringify!(#field_names) => {
+                                        if #field_names.is_some() {
+                                            return Err(serde::de::Error::duplicate_field(stringify!(#field_names)));
+                                        }
+                                        let value: ::serde_ordered::value::Value = map.next_value()?;
+                                        let result = match value.deserialize_into::<#field_types>() {
+                                            Ok(result) => result,
+                                            Err(err) => 
+                                                return Err(serde::de::Error::custom(format!("Failed to deserialize key because {:?}", err))),
+                                        };
+                                        #field_names = Some(result);
+                                    },
+                                )*
+                                _ => {
+                                    let _: IgnoredAny = map.next_value()?;
+                                }
+                            }
+                        }
+
+                        #(
+                            let #field_names: #field_types = match #field_names {
+                                Some(result) => result,
+                                None => return Err(serde::de::Error::missing_field(stringify!(#field_names))),
+                            };
+                        )*
+
+                        Ok(#name {
+                            #(#field_names),*
+                        })
+                    }
                 }
 
-                deserializer.deserialize_seq(OrderedVisitor)
+                deserializer.deserialize_struct(stringify!(#name), FIELDS, OrderedVisitor)
             }
         }
     };
