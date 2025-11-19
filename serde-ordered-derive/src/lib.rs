@@ -1,11 +1,12 @@
 use std::collections::HashSet;
 
 use proc_macro::TokenStream;
+use proc_macro2::Span;
 use quote::quote;
 use syn::{parse_macro_input, Type, Data, DeriveInput, Field, Fields, LitInt, Result, Ident};
 
 struct FieldOrder {
-    pub order: i32,
+    pub order: usize,
     pub field_name: Ident,
     pub dtype: Type
 }
@@ -35,7 +36,7 @@ pub fn derive_order(input: TokenStream) -> TokenStream {
     for field in fields {
         let field_name = field.ident.as_ref().unwrap();
 
-        // Extract #[serde(order = x)] attribute
+        // Extract #[order(x)] attribute
         let order = match get_order_from_field(field) {
             Ok(order) => order,
             Err(err) => return err.to_compile_error().into(),
@@ -70,19 +71,71 @@ pub fn derive_order(input: TokenStream) -> TokenStream {
     field_orders.sort_by_key(|order| order.order);
     let field_names: Vec<_> = field_orders.iter().map(|fo| fo.field_name.to_owned()).collect();
     let field_types: Vec<_> = field_orders.iter().map(|fo| fo.dtype.to_owned()).collect();
-    let orders: Vec<_> = field_orders.iter().map(|fo| fo.order.to_owned()).collect();
+    let field_orders_only: Vec<_> = field_orders.iter().map(|fo| fo.order).collect();
+
+    let field_enum = Ident::new("__SerdeOrderedField", Span::call_site());
+    let field_enum_variants: Vec<Ident> = field_orders
+        .iter()
+        .enumerate()
+        .map(|(index, _)| Ident::new(&format!("__Field{}", index), Span::call_site()))
+        .collect();
     
-    // Generate deserialization logic (same as before)
+    // Generate deserialization logic
     let deserialization = quote! {
         impl<'de> serde::Deserialize<'de> for #name {
             fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
             where
                 D: serde::Deserializer<'de>,
             {
-                use serde::de::{IgnoredAny, MapAccess, SeqAccess, Visitor};
+                use serde::de::{IgnoredAny, MapAccess, SeqAccess, Unexpected, Visitor};
                 use std::fmt;
 
                 const FIELDS: &'static [&'static str] = &[#(stringify!(#field_names)),*];
+
+                #[allow(non_camel_case_types)]
+                enum #field_enum {
+                    #(#field_enum_variants),*,
+                    __Ignore,
+                }
+
+                impl<'de> serde::Deserialize<'de> for #field_enum {
+                    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+                    where
+                        D: serde::Deserializer<'de>,
+                    {
+                        struct FieldVisitor;
+
+                        impl<'de> Visitor<'de> for FieldVisitor {
+                            type Value = #field_enum;
+
+                            fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+                                formatter.write_str("field identifier")
+                            }
+
+                            fn visit_str<E>(self, value: &str) -> Result<Self::Value, E>
+                            where
+                                E: serde::de::Error,
+                            {
+                                match value {
+                                    #(stringify!(#field_names) => Ok(#field_enum::#field_enum_variants),)*
+                                    _ => Ok(#field_enum::__Ignore),
+                                }
+                            }
+
+                            fn visit_bytes<E>(self, value: &[u8]) -> Result<Self::Value, E>
+                            where
+                                E: serde::de::Error,
+                            {
+                                match std::str::from_utf8(value) {
+                                    Ok(s) => self.visit_str(s),
+                                    Err(_) => Err(E::invalid_value(Unexpected::Bytes(value), &"field identifier")),
+                                }
+                            }
+                        }
+
+                        deserializer.deserialize_identifier(FieldVisitor)
+                    }
+                }
 
                 struct OrderedVisitor;
 
@@ -97,44 +150,44 @@ pub fn derive_order(input: TokenStream) -> TokenStream {
                     where
                         A: SeqAccess<'de>,
                     {
-                        let mut index = 0;
+                        let mut index: usize = 0;
 
                         #(
                             let mut #field_names: Option<#field_types> = None;
                         )*
 
-                        while let Ok(element) = seq.next_element::<::serde_ordered::value::Value>() {
-                            if element.is_none() {break;}
-                
-                            let element = element.unwrap();
-                            match index {
+                        loop {
+                            let handled = match index {
                                 #(
-                                    #orders => {
-                                        let result = match element.deserialize_into::<#field_types>() {
-                                            Ok(result) => result,
-                                            Err(err) => 
-                                                return Err(serde::de::Error::custom(format!("Failed to deserialize key because {:?}", err))),
-                                        };
-                    
-                                        #field_names = Some(result);
+                                    #field_orders_only => match seq.next_element::<#field_types>()? {
+                                        Some(value) => {
+                                            #field_names = Some(value);
+                                            true
+                                        }
+                                        None => false,
                                     },
                                 )*
-                                _ => {}
+                                _ => match seq.next_element::<IgnoredAny>()? {
+                                    Some(_) => true,
+                                    None => false,
+                                },
+                            };
+
+                            if !handled {
+                                break;
                             }
-                
-                            index+=1;
+
+                            index += 1;
                         }
 
                         #(
                             let #field_names: #field_types = match #field_names {
                                 Some(result) => result,
-                                None => return Err(serde::de::Error::custom("Order was outside the bounds of the message")),
+                                None => return Err(serde::de::Error::custom(concat!("Order for ", stringify!(#field_names), " was missing from the sequence"))),
                             };
                         )*
 
-                        Ok(#name {
-                            #(#field_names),*
-                        })
+                        Ok(#name { #(#field_names),* })
                     }
 
                     fn visit_map<A>(self, mut map: A) -> Result<Self::Value, A::Error>
@@ -145,23 +198,17 @@ pub fn derive_order(input: TokenStream) -> TokenStream {
                             let mut #field_names: Option<#field_types> = None;
                         )*
 
-                        while let Some(key) = map.next_key::<String>()? {
-                            match key.as_str() {
+                        while let Some(key) = map.next_key::<#field_enum>()? {
+                            match key {
                                 #(
-                                    stringify!(#field_names) => {
+                                    #field_enum::#field_enum_variants => {
                                         if #field_names.is_some() {
                                             return Err(serde::de::Error::duplicate_field(stringify!(#field_names)));
                                         }
-                                        let value: ::serde_ordered::value::Value = map.next_value()?;
-                                        let result = match value.deserialize_into::<#field_types>() {
-                                            Ok(result) => result,
-                                            Err(err) => 
-                                                return Err(serde::de::Error::custom(format!("Failed to deserialize key because {:?}", err))),
-                                        };
-                                        #field_names = Some(result);
+                                        #field_names = Some(map.next_value()?);
                                     },
                                 )*
-                                _ => {
+                                #field_enum::__Ignore => {
                                     let _: IgnoredAny = map.next_value()?;
                                 }
                             }
@@ -174,9 +221,7 @@ pub fn derive_order(input: TokenStream) -> TokenStream {
                             };
                         )*
 
-                        Ok(#name {
-                            #(#field_names),*
-                        })
+                        Ok(#name { #(#field_names),* })
                     }
                 }
 
@@ -189,11 +234,11 @@ pub fn derive_order(input: TokenStream) -> TokenStream {
 }
 
 //Grabs the order from #[order = ...]
-fn get_order_from_field(field: &Field) -> Result<i32> {
+fn get_order_from_field(field: &Field) -> Result<usize> {
     for attribute in &field.attrs {
         if attribute.path().is_ident("order") {
             let order: LitInt = attribute.parse_args()?;
-            return Ok(order.base10_parse::<i32>()?);
+            return Ok(order.base10_parse::<usize>()?);
         }
     }
 
