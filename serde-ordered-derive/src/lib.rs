@@ -103,26 +103,24 @@ pub fn derive_order(input: TokenStream) -> TokenStream {
                             let mut #field_names: Option<#field_types> = None;
                         )*
 
-                        while let Ok(element) = seq.next_element::<::serde_ordered::value::Value>() {
-                            if element.is_none() {break;}
-                
-                            let element = element.unwrap();
+                        loop {
                             match index {
                                 #(
                                     #orders => {
-                                        let result = match element.deserialize_into::<#field_types>() {
-                                            Ok(result) => result,
-                                            Err(err) => 
-                                                return Err(serde::de::Error::custom(format!("Failed to deserialize key because {:?}", err))),
-                                        };
-                    
-                                        #field_names = Some(result);
+                                        match seq.next_element::<#field_types>()? {
+                                            Some(value) => #field_names = Some(value),
+                                            None => break,
+                                        }
                                     },
                                 )*
-                                _ => {}
+                                _ => {
+                                    match seq.next_element::<IgnoredAny>()? {
+                                        Some(_) => {},
+                                        None => break,
+                                    }
+                                }
                             }
-                
-                            index+=1;
+                            index += 1;
                         }
 
                         #(
@@ -145,20 +143,14 @@ pub fn derive_order(input: TokenStream) -> TokenStream {
                             let mut #field_names: Option<#field_types> = None;
                         )*
 
-                        while let Some(key) = map.next_key::<String>()? {
-                            match key.as_str() {
+                        while let Some(key) = map.next_key::<&str>()? {
+                            match key {
                                 #(
                                     stringify!(#field_names) => {
                                         if #field_names.is_some() {
                                             return Err(serde::de::Error::duplicate_field(stringify!(#field_names)));
                                         }
-                                        let value: ::serde_ordered::value::Value = map.next_value()?;
-                                        let result = match value.deserialize_into::<#field_types>() {
-                                            Ok(result) => result,
-                                            Err(err) => 
-                                                return Err(serde::de::Error::custom(format!("Failed to deserialize key because {:?}", err))),
-                                        };
-                                        #field_names = Some(result);
+                                        #field_names = Some(map.next_value()?);  
                                     },
                                 )*
                                 _ => {
