@@ -1,0 +1,5 @@
+error: DeserializeOrdered only supports structs with named fields
+ --> tests/ui/tuple_struct.rs:4:19
+  |
+4 | struct TupleStruct(#[order(0)] u8);
+  |                   ^^^^^^^^^^^^^^^^

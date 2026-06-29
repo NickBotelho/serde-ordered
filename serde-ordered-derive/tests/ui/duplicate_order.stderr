@@ -1,0 +1,11 @@
+error: DeserializeOrdered requires all fields to have unique orders
+ --> tests/ui/duplicate_order.rs:4:23
+  |
+4 |   struct DuplicateOrder {
+  |  _______________________^
+5 | |     #[order(0)]
+6 | |     first: u8,
+7 | |     #[order(0)]
+8 | |     second: u8,
+9 | | }
+  | |_^

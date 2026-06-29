@@ -46,9 +46,9 @@ fn slim_json_sequence(c: &mut Criterion) {
     verify_fixtures();
     c.bench_function("slim_json_sequence", |b| {
         b.iter(|| {
-            let foo: SlimFoo =
+            let decoded: SlimFoo =
                 serde_json::from_str(black_box(JSON_SEQUENCE)).expect("json sequence deserializes");
-            black_box(foo);
+            black_box(decoded);
         })
     });
 }
@@ -57,9 +57,9 @@ fn slim_json_map(c: &mut Criterion) {
     verify_fixtures();
     c.bench_function("slim_json_map", |b| {
         b.iter(|| {
-            let foo: SlimFoo =
+            let decoded: SlimFoo =
                 serde_json::from_str(black_box(JSON_MAP)).expect("json map deserializes");
-            black_box(foo);
+            black_box(decoded);
         })
     });
 }
@@ -68,9 +68,9 @@ fn slim_messagepack_sequence(c: &mut Criterion) {
     verify_fixtures();
     c.bench_function("slim_messagepack_sequence", |b| {
         b.iter(|| {
-            let foo: SlimFoo = rmp_serde::from_slice(black_box(messagepack_sequence()))
+            let decoded: SlimFoo = rmp_serde::from_slice(black_box(messagepack_sequence()))
                 .expect("rmp sequence deserializes");
-            black_box(foo);
+            black_box(decoded);
         })
     });
 }
@@ -79,9 +79,9 @@ fn slim_messagepack_map(c: &mut Criterion) {
     verify_fixtures();
     c.bench_function("slim_messagepack_map", |b| {
         b.iter(|| {
-            let foo: SlimFoo =
+            let decoded: SlimFoo =
                 rmp_serde::from_slice(black_box(messagepack_map())).expect("rmp map deserializes");
-            black_box(foo);
+            black_box(decoded);
         })
     });
 }
@@ -90,9 +90,9 @@ fn full_json_sequence(c: &mut Criterion) {
     verify_fixtures();
     c.bench_function("full_json_sequence", |b| {
         b.iter(|| {
-            let foo: Foo =
-                serde_json::from_str(black_box(JSON_SEQUENCE)).expect("json map deserializes into Foo");
-            black_box(foo);
+            let decoded: Foo = serde_json::from_str(black_box(JSON_SEQUENCE))
+                .expect("json map deserializes into Foo");
+            black_box(decoded);
         })
     });
 }
@@ -101,9 +101,9 @@ fn full_json_map(c: &mut Criterion) {
     verify_fixtures();
     c.bench_function("full_json_map", |b| {
         b.iter(|| {
-            let foo: Foo =
+            let decoded: Foo =
                 serde_json::from_str(black_box(JSON_MAP)).expect("json map deserializes into Foo");
-            black_box(foo);
+            black_box(decoded);
         })
     });
 }
@@ -112,9 +112,9 @@ fn full_messagepack_sequence(c: &mut Criterion) {
     verify_fixtures();
     c.bench_function("full_messagepack_sequence", |b| {
         b.iter(|| {
-            let foo: Foo = rmp_serde::from_slice(black_box(messagepack_sequence()))
+            let decoded: Foo = rmp_serde::from_slice(black_box(messagepack_sequence()))
                 .expect("messagepack map deserializes into Foo");
-            black_box(foo);
+            black_box(decoded);
         })
     });
 }
@@ -123,9 +123,9 @@ fn full_messagepack_map(c: &mut Criterion) {
     verify_fixtures();
     c.bench_function("full_messagepack_map", |b| {
         b.iter(|| {
-            let foo: Foo = rmp_serde::from_slice(black_box(messagepack_map()))
+            let decoded: Foo = rmp_serde::from_slice(black_box(messagepack_map()))
                 .expect("messagepack map deserializes into Foo");
-            black_box(foo);
+            black_box(decoded);
         })
     });
 }
@@ -144,7 +144,6 @@ criterion_group!(
 
 criterion_main!(deserialize_benches);
 
-
 const JSON_SEQUENCE: &str = r#"[1, null, [100, "100"], 123456789]"#;
 const JSON_MAP: &str =
     r#"{"buz":42,"biz":"helloworld","bar":{"buf":7,"bif":"example"},"bop":123456789}"#;
@@ -153,10 +152,14 @@ static MESSAGEPACK_SEQUENCE: OnceLock<Vec<u8>> = OnceLock::new();
 static MESSAGEPACK_MAP: OnceLock<Vec<u8>> = OnceLock::new();
 
 fn sample_foo() -> Foo {
-    let mut foo = Foo::default();
-    foo.biz = Some("biz".to_string());
-    foo.bar.bif = "99".into();
-    foo
+    Foo {
+        biz: Some("biz".to_string()),
+        bar: Bar {
+            bif: "99".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn messagepack_sequence() -> &'static [u8] {

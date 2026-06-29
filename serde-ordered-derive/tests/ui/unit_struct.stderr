@@ -1,0 +1,7 @@
+error: DeserializeOrdered requires named fields with #[order(N)] attributes
+ --> tests/ui/unit_struct.rs:3:10
+  |
+3 | #[derive(DeserializeOrdered)]
+  |          ^^^^^^^^^^^^^^^^^^
+  |
+  = note: this error originates in the derive macro `DeserializeOrdered` (in Nightly builds, run with -Z macro-backtrace for more info)

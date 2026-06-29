@@ -65,10 +65,7 @@ impl<'de> Visitor<'de> for SlimBarVisitor {
                     }
                     None => false,
                 },
-                _ => match seq.next_element::<IgnoredAny>()? {
-                    Some(_) => true,
-                    None => false,
-                },
+                _ => (seq.next_element::<IgnoredAny>()?).is_some(),
             };
 
             if !handled {
@@ -162,10 +159,7 @@ impl<'de> Visitor<'de> for SlimFooVisitor {
                     }
                     None => false,
                 },
-                _ => match seq.next_element::<IgnoredAny>()? {
-                    Some(_) => true,
-                    None => false,
-                },
+                _ => (seq.next_element::<IgnoredAny>()?).is_some(),
             };
 
             if !handled {
@@ -222,21 +216,24 @@ enum SlimFooField {
 }
 
 fn main() {
-    let mut foo = Foo::default();
-    foo.biz = Some("biz".to_string());
-    foo.bar.bif = "99".into();
-    foo.bar.buf = 27;
-    foo.buz = 1;
-    foo.bop = 88;
+    let source = Foo {
+        buz: 1,
+        biz: Some("biz".to_string()),
+        bar: Bar {
+            buf: 27,
+            bif: "99".into(),
+        },
+        bop: 88,
+    };
 
-    println!("Source Foo: {foo:?}");
+    println!("Source Foo: {source:?}");
 
-    let positional_bytes = rmp_serde::to_vec(&foo).expect("serialize positional");
+    let positional_bytes = rmp_serde::to_vec(&source).expect("serialize positional");
     let positional_slim: SlimFoo =
         rmp_serde::from_slice(&positional_bytes).expect("positional decode");
     println!("SlimFoo from rmp_serde::to_vec -> {positional_slim:?}");
 
-    let named_bytes = rmp_serde::to_vec_named(&foo).expect("serialize named");
+    let named_bytes = rmp_serde::to_vec_named(&source).expect("serialize named");
     let named_slim: SlimFoo = rmp_serde::from_slice(&named_bytes).expect("named decode");
     println!("SlimFoo from rmp_serde::to_vec_named -> {named_slim:?}");
 

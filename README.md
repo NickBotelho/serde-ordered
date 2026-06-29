@@ -1,64 +1,31 @@
-# `serde-ordered`
+# serde-ordered
 
-A procedural macro for deserializing un-keyed, ordered arrays into keyed structs using Serde.
+`serde-ordered` provides a derive macro for deserializing selected fields from ordered
+Serde sequences into named Rust structs.
 
-## Features
-
-- Deserialize ordered arrays into structs with named fields.
-- Supports optional fields and nested structures.
-- Works with JSON, MessagePack, and other Serde-compatible formats.
-
-## Motivation
-Working with large, un-keyed array structures can be inconvenient. If a struct has upwards of 50 fields that include large nested structs, making sure every field is present can be tedious and slow down development time. Often times, typing out all 50 fields in not warranted, especially if the plan is to only leverage a small subset of those fields. serde-ordered lets you create a slimmed down version of the parent class, placing orders on the fields of interest
-
-Here we have a parent struct `Foo`
-```rust
-#[derive(Deserialize, Serialize)]
-struct Foo {
-    pub buz: i32,
-    pub biz: Option<String>,
-    pub bar: Bar,
-    pub bop: u64
-}
-
-#[derive(Deserialize, Serialize)]
-struct Bar {
-    pub buf: i32,
-    pub bif: String
-}
-```
-
-If we tried to deserialize Foo into a slimmed down struct like `SlimFoo`
-```rust
-#[derive(Deserialize, Serialize)]
-struct SlimFoo {
-    pub biz: Option<String>,
-    pub bar: SlimBar,
-}
-
-#[derive(Deserialize, Serialize)]
-struct SlimBar {
-    pub bif: String
-}
-```
-against an un-keyed MessagePack message like `[1, null, [100, "100"], 1]` it would error due to a length mismatch, requring developers to ensure they have typed out every field. This could also introduce problems if an upstream provider changed the struct without notifying the consumer which would cause a length mismatch error, Hense `serde-ordered`
+It is useful when an upstream format encodes a large record as an array, but the
+consumer only needs a stable subset of fields.
 
 ## Installation
 
-Add this to your `Cargo.toml`: the proc macro within serde-ordered
 ```toml
 [dependencies]
-serde-ordered = "*"
+serde = { version = "1", features = ["derive"] }
+serde-ordered = "0.3.2"
 ```
 
+The generated code expects `serde` to be available under the dependency name
+`serde`.
+
 ## Usage
-Simply derive the `DeserializeOrdered` trait on the struct and tag each field of interest with an index/order
 
 ```rust
+use serde_ordered::DeserializeOrdered;
+
 #[derive(DeserializeOrdered)]
 struct SlimFoo {
-    #[order(0)]
-    pub buz: i32,
+    #[order(1)]
+    pub biz: Option<String>,
 
     #[order(2)]
     pub bar: SlimBar,
@@ -67,11 +34,40 @@ struct SlimFoo {
 #[derive(DeserializeOrdered)]
 struct SlimBar {
     #[order(1)]
-    pub bif: String
+    pub bif: String,
 }
 ```
-This will automatically implement a custom deserializer that only attempts to deserialize the fields on the specified orders. 
+
+`SlimFoo` can deserialize from a sequence such as:
+
+```json
+[1, null, [100, "100"], 123456789]
+```
+
+It can also deserialize from a map with matching field names.
+
+## Limitations
+
+- Only named-field structs are supported.
+- Every field in the slim struct must have one `#[order(N)]` attribute.
+- Order values must be unique.
+- `N` must be a non-negative integer that fits in `usize`.
+- Consumers must depend on `serde` under the name `serde`.
+
+## Development
+
+Run the full workspace checks from the repository root:
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo doc --workspace --no-deps
+```
 
 ## License
 
-MIT
+Licensed under either of:
+
+- MIT
+- Apache-2.0

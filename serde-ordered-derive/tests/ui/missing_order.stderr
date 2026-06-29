@@ -1,0 +1,5 @@
+error: #[order(N)] attribute must be present on all fields
+ --> tests/ui/missing_order.rs:5:5
+  |
+5 |     value: u8,
+  |     ^^^^^^^^^

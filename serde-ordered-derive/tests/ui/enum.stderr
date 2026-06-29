@@ -1,0 +1,7 @@
+error: DeserializeOrdered can only be derived for structs
+ --> tests/ui/enum.rs:4:1
+  |
+4 | / enum NotStruct {
+5 | |     Value,
+6 | | }
+  | |_^

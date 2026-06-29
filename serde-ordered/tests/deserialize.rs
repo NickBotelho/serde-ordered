@@ -33,7 +33,7 @@ struct SlimBar {
 #[test]
 fn deserialize_unnamed_json() {
     let foo_str = r#"[1, null, [100, "100"]]"#;
-    let slim_foo = serde_json::from_str::<SlimFoo>(&foo_str).unwrap();
+    let slim_foo = serde_json::from_str::<SlimFoo>(foo_str).unwrap();
 
     assert!(slim_foo.biz.is_none());
     assert_eq!(slim_foo.bar.bif, "100");
@@ -43,7 +43,7 @@ fn deserialize_unnamed_json() {
 fn deserialize_named_json() {
     let foo_str =
         r#"{"buz":42,"biz":"helloworld","bar":{"buf":7,"bif":"example"},"bop":123456789}"#;
-    let slim_foo = serde_json::from_str::<SlimFoo>(&foo_str).unwrap();
+    let slim_foo = serde_json::from_str::<SlimFoo>(foo_str).unwrap();
 
     let biz = slim_foo.biz.expect("Fiz should be present");
     assert_eq!(biz, "helloworld");
@@ -52,9 +52,14 @@ fn deserialize_named_json() {
 
 #[test]
 fn deserialize_unnamed_messagepack() {
-    let mut foo = Foo::default();
-    foo.biz = Some("biz".to_string());
-    foo.bar.bif = "99".into();
+    let foo = Foo {
+        biz: Some("biz".to_string()),
+        bar: Bar {
+            bif: "99".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
 
     let foo_bytes = rmp_serde::to_vec(&foo).unwrap();
 
@@ -66,9 +71,14 @@ fn deserialize_unnamed_messagepack() {
 
 #[test]
 fn deserialize_named_messagepack() {
-    let mut foo = Foo::default();
-    foo.biz = Some("biz".to_string());
-    foo.bar.bif = "99".into();
+    let foo = Foo {
+        biz: Some("biz".to_string()),
+        bar: Bar {
+            bif: "99".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
 
     let foo_bytes = rmp_serde::to_vec_named(&foo).unwrap();
 
